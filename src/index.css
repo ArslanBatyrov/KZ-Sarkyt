@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+/* Kazakh flag palette: sky blue (Pantone 3115C) + golden sun (Pantone 109C). */
+@theme {
+  --color-kz-50: #ecfbfe;
+  --color-kz-100: #d0f5fb;
+  --color-kz-200: #a7ebf7;
+  --color-kz-300: #6cdcf0;
+  --color-kz-400: #2bc5e2;
+  --color-kz-500: #00afca;
+  --color-kz-600: #008cab;
+  --color-kz-700: #007089;
+  --color-kz-800: #0a5a70;
+  --color-kz-900: #0e4a5e;
+  --color-kz-950: #05303f;
+
+  --color-sun-50: #fffbeb;
+  --color-sun-100: #fef3c7;
+  --color-sun-300: #fdd85d;
+  --color-sun-400: #fec50c;
+  --color-sun-500: #e0a800;
+  --color-sun-600: #b98700;
+  --color-sun-800: #7c5a00;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Airbnb-style price pins on the map (Leaflet divIcon) */
+.price-pin-wrap {
+  background: none;
+  border: none;
+}
+.price-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  transform: translate(-50%, -100%);
+  white-space: nowrap;
+  border-radius: 9999px;
+  background: #fff;
+  border: 1px solid rgb(226 232 240);
+  box-shadow: 0 2px 8px rgb(14 74 94 / 0.25);
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0e4a5e;
+  cursor: pointer;
+  transition: transform 0.15s, background 0.15s, color 0.15s;
+}
+.price-pin.is-selected {
+  background: #0e4a5e;
+  border-color: #0e4a5e;
+  color: #fff;
+  transform: translate(-50%, -100%) scale(1.12);
+}
+.price-pin.is-soldout {
+  background: rgb(241 245 249);
+  color: rgb(148 163 184);
+}
+
+/* Pulsing "you are here" dot */
+.you-dot-wrap {
+  background: none;
+  border: none;
+}
+.you-dot {
+  width: 16px;
+  height: 16px;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background: #00afca;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 0 rgb(0 175 202 / 0.45);
+  animation: you-pulse 2s infinite;
+}
+@keyframes you-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(0 175 202 / 0.45); }
+  70% { box-shadow: 0 0 0 14px rgb(0 175 202 / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(0 175 202 / 0); }
+}
