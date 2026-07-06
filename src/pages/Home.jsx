@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { t } from '../i18n'
 import { api } from '../lib/api'
 import { fmtMoney, fmtTime } from '../lib/util'
@@ -112,7 +112,11 @@ function BagCard({ bag, index, userPos }) {
 export default function Home() {
   const [bags, setBags] = useState(null)
   const [error, setError] = useState(null)
-  const [view, setView] = useState('list') // 'list' | 'map'
+  // View lives in the URL (?view=map) so opening a venue and pressing Back
+  // returns to the map instead of resetting to the list.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const view = searchParams.get('view') === 'map' ? 'map' : 'list'
+  const setView = (v) => setSearchParams(v === 'map' ? { view: 'map' } : {})
   const [mapCardOpen, setMapCardOpen] = useState(false)
   const [kindFilter, setKindFilter] = useState('all')
   const [sort, setSort] = useState('time')
@@ -226,7 +230,7 @@ export default function Home() {
       )}
 
       {view === 'map' && (
-        <div className="fixed inset-x-0 top-0 bottom-14 z-0 mx-auto max-w-md">
+        <div className="fixed inset-x-0 top-0 z-0 mx-auto max-w-md bottom-[calc(3.5rem+env(safe-area-inset-bottom))]">
           <BagsMap bags={shownBags} onCardToggle={setMapCardOpen} />
           <div className="absolute inset-x-0 top-3 z-[1000] px-3">
             <FilterChips value={kindFilter} onChange={setKindFilter} />
@@ -238,7 +242,7 @@ export default function Home() {
         <button
           type="button"
           onClick={() => setView(view === 'list' ? 'map' : 'list')}
-          className="fixed bottom-[72px] left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full bg-kz-950 px-5 py-2.5 text-sm font-semibold text-white shadow-float transition active:scale-95 dark:bg-kz-400 dark:text-kz-950"
+          className="fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full bg-kz-950 px-5 py-2.5 text-sm font-semibold text-white shadow-float transition active:scale-95 dark:bg-kz-400 dark:text-kz-950 bottom-[calc(4.5rem+env(safe-area-inset-bottom))]"
         >
           {view === 'list' ? <>🗺️ {t('home.map')}</> : <>📋 {t('home.list')}</>}
         </button>

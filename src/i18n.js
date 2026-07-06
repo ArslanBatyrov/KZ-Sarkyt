@@ -45,6 +45,10 @@ const ru = {
   'route.clear': 'Убрать маршрут',
   'route.showTimes': 'Показать время в пути',
   'detail.getThere': 'Как добраться',
+  'mode.walk': 'Пешком',
+  'mode.bike': 'Вело',
+  'mode.car': 'Авто',
+  'mode.bus': 'Автобус',
 
   'detail.back': 'Назад',
   'detail.about': 'Что внутри',

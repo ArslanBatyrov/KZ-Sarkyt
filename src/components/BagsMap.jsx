@@ -57,7 +57,7 @@ function SelectedCards({ selected, userPos, onRoute, route, routeBusy }) {
   return (
     <div className="absolute inset-x-3 bottom-3 z-[1000] space-y-2">
       {hasCoords && (
-        <div className="flex flex-wrap justify-end gap-1.5">
+        <div className="anim-fade-up grid grid-cols-4 gap-1 rounded-2xl bg-white p-1.5 shadow-float dark:bg-slate-900">
           {MODES.map(({ id, emoji }) => {
             const active = route.id === r.id && route.mode === id
             const loading = routeBusy === id
@@ -67,15 +67,16 @@ function SelectedCards({ selected, userPos, onRoute, route, routeBusy }) {
                 type="button"
                 disabled={Boolean(routeBusy)}
                 onClick={() => onRoute(r, id)}
-                className={`anim-fade-up rounded-full px-3 py-1.5 text-xs font-semibold shadow-float transition active:scale-95 disabled:opacity-60 ${
+                className={`flex flex-col items-center gap-0.5 rounded-xl py-2 text-xs font-semibold transition active:scale-95 disabled:opacity-60 ${
                   active
-                    ? 'bg-kz-950 text-white ring-2 ring-white dark:bg-kz-400 dark:text-kz-950'
-                    : 'bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                    ? 'bg-kz-950 text-white dark:bg-kz-400 dark:text-kz-950'
+                    : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
                 }`}
               >
-                {emoji}
-                {loading ? ' …' : times ? ` ${t('route.min', { n: times[id] })}` : ''}
-                {active ? ' ✕' : ''}
+                <span className="text-lg leading-none">{active ? '✕' : emoji}</span>
+                <span className="leading-none">
+                  {loading ? '…' : times ? t('route.min', { n: times[id] }) : t(`mode.${id}`)}
+                </span>
               </button>
             )
           })}

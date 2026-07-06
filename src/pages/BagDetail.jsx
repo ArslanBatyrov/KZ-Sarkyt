@@ -74,30 +74,29 @@ function GetThere({ restaurant }) {
   }
 
   const times = travelTimes(haversineKm(pos, [restaurant.lat, restaurant.lng]))
+  const dest = [restaurant.lat, restaurant.lng]
   const modes = [
-    ['🚶', times.walk],
-    ['🚲', times.bike],
-    ['🚗', times.car],
-    ['🚌', times.bus],
+    ['walk', '🚶', times.walk],
+    ['bike', '🚲', times.bike],
+    ['car', '🚗', times.car],
+    ['bus', '🚌', times.bus],
   ]
+  // Each mode opens the 2GIS route for that trip — the detail page has no map
+  // of its own to draw on, so we hand off to 2GIS with the mode preselected.
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2">
-      {modes.map(([emoji, min]) => (
-        <span
-          key={emoji}
-          className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+    <div className="mt-2 grid grid-cols-4 gap-2">
+      {modes.map(([id, emoji, min]) => (
+        <a
+          key={id}
+          href={directionsUrl(pos, dest)}
+          target="_blank"
+          rel="noreferrer"
+          className="flex flex-col items-center gap-0.5 rounded-xl bg-slate-100 py-2 text-xs font-semibold text-slate-700 transition active:scale-95 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
         >
-          {emoji} {t('route.min', { n: min })}
-        </span>
+          <span className="text-lg leading-none">{emoji}</span>
+          <span className="leading-none">{t('route.min', { n: min })}</span>
+        </a>
       ))}
-      <a
-        href={directionsUrl(pos, [restaurant.lat, restaurant.lng])}
-        target="_blank"
-        rel="noreferrer"
-        className="rounded-full bg-kz-600 px-3 py-1 text-xs font-semibold text-white transition active:scale-95 dark:bg-kz-500 dark:text-kz-950"
-      >
-        {t('route.build')} →
-      </a>
     </div>
   )
 }
