@@ -4,7 +4,7 @@ import { t } from '../i18n'
 import { api } from '../lib/api'
 import { fmtMoney, fmtTime, isValidPhone, mapUrl, normalizePhone, qrUrl } from '../lib/util'
 import { haversineKm, travelTimes, useLazyGeolocation } from '../lib/geo'
-import { directionsUrl } from '../lib/routing'
+import { destinationUrl, directionsUrl } from '../lib/routing'
 import { BagPhoto, ErrorNote, FavButton, Skeleton } from '../components/ui'
 
 function SuccessCard({ reservation }) {
@@ -55,49 +55,50 @@ function DetailSkeleton() {
   )
 }
 
-// 🚶🚲🚗🚌 chips — appear once the user shares their location.
+// 🚶🚲🚗🚌 chips. Tapping opens the 2GIS route for that trip — the detail page
+// has no map of its own to draw on. Times appear once the location is known;
+// without it (denied or insecure origin) the chips still route via 2GIS.
 function GetThere({ restaurant }) {
   const { pos, status, request } = useLazyGeolocation()
   if (typeof restaurant?.lat !== 'number') return null
 
-  if (!pos) {
-    if (status === 'denied') return null
-    return (
-      <button
-        type="button"
-        onClick={request}
-        className="mt-1 text-sm font-medium text-kz-700 underline dark:text-kz-300"
-      >
-        {status === 'pending' ? '…' : `📍 ${t('route.showTimes')}`}
-      </button>
-    )
-  }
-
-  const times = travelTimes(haversineKm(pos, [restaurant.lat, restaurant.lng]))
   const dest = [restaurant.lat, restaurant.lng]
+  const times = pos ? travelTimes(haversineKm(pos, dest)) : null
+  const href = pos ? directionsUrl(pos, dest) : destinationUrl(dest)
   const modes = [
-    ['walk', '🚶', times.walk],
-    ['bike', '🚲', times.bike],
-    ['car', '🚗', times.car],
-    ['bus', '🚌', times.bus],
+    ['walk', '🚶'],
+    ['bike', '🚲'],
+    ['car', '🚗'],
+    ['bus', '🚌'],
   ]
-  // Each mode opens the 2GIS route for that trip — the detail page has no map
-  // of its own to draw on, so we hand off to 2GIS with the mode preselected.
   return (
-    <div className="mt-2 grid grid-cols-4 gap-2">
-      {modes.map(([id, emoji, min]) => (
-        <a
-          key={id}
-          href={directionsUrl(pos, dest)}
-          target="_blank"
-          rel="noreferrer"
-          className="flex flex-col items-center gap-0.5 rounded-xl bg-slate-100 py-2 text-xs font-semibold text-slate-700 transition active:scale-95 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+    <>
+      <div className="mt-2 grid grid-cols-4 gap-2">
+        {modes.map(([id, emoji]) => (
+          <a
+            key={id}
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            className="flex flex-col items-center gap-0.5 rounded-xl bg-slate-100 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200 active:scale-95 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            <span className="text-lg leading-none">{emoji}</span>
+            <span className="leading-none">
+              {times ? t('route.min', { n: times[id] }) : t(`mode.${id}`)}
+            </span>
+          </a>
+        ))}
+      </div>
+      {!pos && status !== 'denied' && (
+        <button
+          type="button"
+          onClick={request}
+          className="mt-2 text-xs font-medium text-kz-700 underline dark:text-kz-300"
         >
-          <span className="text-lg leading-none">{emoji}</span>
-          <span className="leading-none">{t('route.min', { n: min })}</span>
-        </a>
-      ))}
-    </div>
+          {status === 'pending' ? '…' : `📍 ${t('route.showTimes')}`}
+        </button>
+      )}
+    </>
   )
 }
 

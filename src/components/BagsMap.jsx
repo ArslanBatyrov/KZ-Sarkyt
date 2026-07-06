@@ -6,7 +6,7 @@ import { load as loadMapgl } from '@2gis/mapgl'
 import { t } from '../i18n'
 import { fmtMoney, fmtTime } from '../lib/util'
 import { getPosition, haversineKm, travelTimes } from '../lib/geo'
-import { directionsUrl, fetchRoute } from '../lib/routing'
+import { destinationUrl, directionsUrl, fetchRoute } from '../lib/routing'
 import { BagPhoto, FavButton } from './ui'
 
 // Aktau city centre — fallback when there are no pins and no geolocation.
@@ -147,12 +147,15 @@ function useRoute(ensurePos, drawLine) {
     }
     clear()
     setBusy(mode)
+    const dest = [restaurant.lat, restaurant.lng]
     const pos = await ensurePos()
     if (!pos) {
+      // Geolocation denied/unavailable (e.g. insecure origin on a phone) —
+      // let 2GIS route from the device's own location instead of doing nothing.
       setBusy(null)
+      window.open(destinationUrl(dest), '_blank', 'noopener')
       return
     }
-    const dest = [restaurant.lat, restaurant.lng]
     const coords = mode === 'bus' ? null : await fetchRoute(pos, dest, mode)
     setBusy(null)
     if (!coords) {

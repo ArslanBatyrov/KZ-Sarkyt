@@ -13,6 +13,14 @@ export function directionsUrl(from, to) {
   return `https://2gis.kz/aktau/directions/points/${from[1]}%2C${from[0]}%3B${to[1]}%2C${to[0]}`
 }
 
+// Directions with only the destination — used when we can't get the user's
+// position (geolocation denied, or the app is opened over an insecure origin
+// such as a phone on the local network). 2GIS then routes from the device's
+// own location.
+export function destinationUrl(to) {
+  return `https://2gis.kz/aktau/directions/points/${to[1]}%2C${to[0]}`
+}
+
 // Returns [[lat, lng], ...] for the route line, or null if unavailable.
 export async function fetchRoute(from, to, mode) {
   const transport = TRANSPORT[mode]
