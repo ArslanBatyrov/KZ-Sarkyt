@@ -5,7 +5,9 @@ import 'leaflet/dist/leaflet.css'
 import { load as loadMapgl } from '@2gis/mapgl'
 import { t } from '../i18n'
 import { fmtMoney, fmtTime } from '../lib/util'
-import { BagPhoto } from './ui'
+import { haversineKm, travelTimes, useGeolocation } from '../lib/geo'
+import { directionsUrl, fetchWalkingRoute } from '../lib/routing'
+import { BagPhoto, FavButton } from './ui'
 
 // Aktau city centre — fallback when there are no pins and no geolocation.
 const AKTAU = [43.6511, 51.1608]
@@ -13,15 +15,10 @@ const AKTAU = [43.6511, 51.1608]
 // With a 2GIS key the map renders through their MapGL API (detailed Kazakhstan
 // buildings, same cartography as 2gis.kz); without one it falls back to
 // Leaflet + OpenStreetMap, mirroring the Supabase demo-mode convention.
+// Note: MapGL has no free dark style, so the 2GIS map stays light in dark mode.
 const MAPGL_KEY = import.meta.env.VITE_2GIS_KEY
 
-function haversineKm([lat1, lng1], [lat2, lng2]) {
-  const rad = (d) => (d * Math.PI) / 180
-  const a =
-    Math.sin(rad(lat2 - lat1) / 2) ** 2 +
-    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2
-  return 2 * 6371 * Math.asin(Math.sqrt(a))
-}
+const ROUTE_STYLE = { color: '#00afca', width: 5 }
 
 // One pin per restaurant; the pin shows the cheapest bag's price.
 function groupByRestaurant(bags) {
@@ -41,33 +38,59 @@ function pinHtml(price) {
 }
 
 // The bottom preview card(s) for the selected venue — shared by both engines.
-function SelectedCards({ selected, userPos }) {
+// onRoute(restaurant) draws/clears the walking route; routeId marks the venue
+// whose route is currently shown.
+function SelectedCards({ selected, userPos, onRoute, routeId, routeBusy }) {
   if (!selected) return null
+  const r = selected.restaurant
+  const walkMin =
+    userPos && typeof r.lat === 'number'
+      ? travelTimes(haversineKm(userPos, [r.lat, r.lng])).walk
+      : null
   return (
     <div className="absolute inset-x-3 bottom-3 z-[1000] space-y-2">
+      {userPos && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            disabled={routeBusy}
+            onClick={() => onRoute(r)}
+            className="anim-fade-up rounded-full bg-kz-950 px-4 py-2 text-xs font-semibold text-white shadow-float transition active:scale-95 disabled:opacity-60 dark:bg-kz-400 dark:text-kz-950"
+          >
+            {routeBusy ? '…' : routeId === r.id ? `✕ ${t('route.clear')}` : `🚶 ${t('route.build')}`}
+          </button>
+        </div>
+      )}
       {selected.bags.map((bag) => (
         <Link
           key={bag.id}
           to={`/bag/${bag.id}`}
-          className="flex gap-3 overflow-hidden rounded-2xl bg-white p-2 shadow-xl ring-1 ring-slate-200 transition active:scale-[0.99]"
+          className="anim-fade-up flex gap-3 overflow-hidden rounded-2xl bg-white p-2 shadow-float ring-1 ring-slate-200 transition active:scale-[0.99] dark:bg-slate-900 dark:ring-slate-700"
         >
-          <BagPhoto bag={bag} className="h-20 w-20 shrink-0 rounded-xl" />
+          <div className="relative shrink-0">
+            <BagPhoto bag={bag} className="h-20 w-20 rounded-xl" />
+            <FavButton
+              restaurantId={r.id}
+              className="absolute -right-1.5 -top-1.5 !h-7 !w-7"
+            />
+          </div>
           <div className="min-w-0 flex-1 py-0.5">
             <div className="flex items-baseline justify-between gap-2">
-              <h3 className="truncate text-sm font-semibold text-slate-900">
-                {selected.restaurant.name}
+              <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {r.name}
               </h3>
-              <span className="shrink-0 text-base font-bold text-kz-600">
+              <span className="shrink-0 text-base font-bold text-kz-600 dark:text-kz-300">
                 {fmtMoney(bag.price)} ₸
               </span>
             </div>
-            <p className="mt-0.5 truncate text-xs text-slate-500">
-              {selected.restaurant.address}
+            <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+              {r.address}
               {userPos &&
-                ` · ${haversineKm(userPos, [selected.restaurant.lat, selected.restaurant.lng]).toFixed(1)} ${t('map.km')}`}
+                ` · ${haversineKm(userPos, [r.lat, r.lng]).toFixed(1)} ${t('map.km')}`}
+              {walkMin != null && ` · 🚶 ${t('route.min', { n: walkMin })}`}
             </p>
             <div className="mt-1.5 flex items-center gap-2 text-xs">
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                 🕐 {fmtTime(bag.pickup_window_start)}–{fmtTime(bag.pickup_window_end)}
               </span>
               <span className="rounded-full bg-sun-400 px-2 py-0.5 font-semibold text-kz-950">
@@ -81,16 +104,42 @@ function SelectedCards({ selected, userPos }) {
   )
 }
 
-function useGeolocation() {
-  const [userPos, setUserPos] = useState(null)
-  useEffect(() => {
-    navigator.geolocation?.getCurrentPosition(
-      (pos) => setUserPos([pos.coords.latitude, pos.coords.longitude]),
-      () => {},
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
-    )
-  }, [])
-  return userPos
+// Route state shared by both engines: keeps at most one line on the map.
+// drawLine(coords) must return an object with a remove() method.
+function useRoute(userPos, drawLine) {
+  const [routeId, setRouteId] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const lineRef = useRef(null)
+
+  const clear = () => {
+    lineRef.current?.remove()
+    lineRef.current = null
+    setRouteId(null)
+  }
+
+  const toggle = async (restaurant) => {
+    if (routeId === restaurant.id) {
+      clear()
+      return
+    }
+    clear()
+    if (!userPos) return
+    setBusy(true)
+    const coords = await fetchWalkingRoute(userPos, [restaurant.lat, restaurant.lng])
+    setBusy(false)
+    if (!coords) {
+      // No Routing API (or it failed) — hand off to 2GIS itself.
+      window.open(directionsUrl(userPos, [restaurant.lat, restaurant.lng]), '_blank', 'noopener')
+      return
+    }
+    lineRef.current = drawLine(coords)
+    setRouteId(restaurant.id)
+  }
+
+  // Drop the line when the component unmounts.
+  useEffect(() => () => lineRef.current?.remove(), [])
+
+  return { routeId, busy, toggle, clear }
 }
 
 // --- 2GIS MapGL engine ---
@@ -103,6 +152,16 @@ function MapglBagsMap({ bags, onCardToggle }) {
   const userPos = useGeolocation()
 
   const groups = useMemo(() => groupByRestaurant(bags || []), [bags])
+
+  const route = useRoute(userPos, (coords) => {
+    const { mapgl, map } = engine
+    const line = new mapgl.Polyline(map, {
+      coordinates: coords.map(([lat, lng]) => [lng, lat]),
+      width: ROUTE_STYLE.width,
+      color: ROUTE_STYLE.color,
+    })
+    return { remove: () => line.destroy() }
+  })
 
   // Init map once (the API script loads asynchronously)
   useEffect(() => {
@@ -127,7 +186,7 @@ function MapglBagsMap({ bags, onCardToggle }) {
     }
   }, [])
 
-  const fitToPins = (mapgl, map, extra) => {
+  const fitToPins = (map, extra) => {
     const lats = groups.map((g) => g.restaurant.lat)
     const lngs = groups.map((g) => g.restaurant.lng)
     if (extra) {
@@ -166,7 +225,7 @@ function MapglBagsMap({ bags, onCardToggle }) {
       markersRef.current.set(restaurant.id, { marker, el })
     }
 
-    fitToPins(mapgl, map)
+    fitToPins(map)
   }, [engine, groups])
 
   // "You are here" dot; include it in view only when the user is near Aktau.
@@ -181,7 +240,7 @@ function MapglBagsMap({ bags, onCardToggle }) {
       coordinates: [userPos[1], userPos[0]],
       html: el,
     })
-    if (groups.length > 0 && haversineKm(userPos, AKTAU) < 30) fitToPins(mapgl, map, userPos)
+    if (groups.length > 0 && haversineKm(userPos, AKTAU) < 30) fitToPins(map, userPos)
     return () => marker.destroy()
   }, [engine, userPos, groups])
 
@@ -205,7 +264,13 @@ function MapglBagsMap({ bags, onCardToggle }) {
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" />
-      <SelectedCards selected={selected} userPos={userPos} />
+      <SelectedCards
+        selected={selected}
+        userPos={userPos}
+        onRoute={route.toggle}
+        routeId={route.routeId}
+        routeBusy={route.busy}
+      />
     </div>
   )
 }
@@ -220,6 +285,14 @@ function LeafletBagsMap({ bags, onCardToggle }) {
   const userPos = useGeolocation()
 
   const groups = useMemo(() => groupByRestaurant(bags || []), [bags])
+
+  const route = useRoute(userPos, (coords) => {
+    const line = L.polyline(coords, {
+      color: ROUTE_STYLE.color,
+      weight: ROUTE_STYLE.width,
+    }).addTo(mapRef.current)
+    return { remove: () => line.remove() }
+  })
 
   // Init map once
   useEffect(() => {
@@ -303,7 +376,13 @@ function LeafletBagsMap({ bags, onCardToggle }) {
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" />
-      <SelectedCards selected={selected} userPos={userPos} />
+      <SelectedCards
+        selected={selected}
+        userPos={userPos}
+        onRoute={route.toggle}
+        routeId={route.routeId}
+        routeBusy={route.busy}
+      />
     </div>
   )
 }

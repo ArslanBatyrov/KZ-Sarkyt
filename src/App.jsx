@@ -13,24 +13,35 @@ function CustomerLayout() {
     { to: '/partner', label: t('nav.partner'), icon: '🏪' },
   ]
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-slate-50 pb-20">
+    <div className="mx-auto min-h-screen max-w-md bg-slate-50 pb-20 dark:bg-slate-950">
       <Outlet />
-      <nav className="fixed inset-x-0 bottom-0 z-10 mx-auto flex max-w-md border-t border-slate-200 bg-white">
+      <nav className="fixed inset-x-0 bottom-0 z-10 mx-auto flex max-w-md border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] dark:border-slate-800 dark:bg-slate-900">
         {tabs.map((tab) => (
           <NavLink
             key={tab.to}
             to={tab.to}
             end={tab.end}
             className={({ isActive }) =>
-              `flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${
-                isActive ? 'font-semibold text-kz-600' : 'text-slate-500'
+              `flex flex-1 flex-col items-center gap-0.5 py-2 text-xs transition-colors ${
+                isActive
+                  ? 'font-semibold text-kz-600 dark:text-kz-300'
+                  : 'text-slate-500 dark:text-slate-400'
               }`
             }
           >
-            <span aria-hidden="true" className="text-lg leading-none">
-              {tab.icon}
-            </span>
-            {tab.label}
+            {({ isActive }) => (
+              <>
+                <span
+                  aria-hidden="true"
+                  className={`rounded-full px-3 py-0.5 text-lg leading-none transition-colors ${
+                    isActive ? 'bg-kz-50 dark:bg-kz-950' : ''
+                  }`}
+                >
+                  {tab.icon}
+                </span>
+                {tab.label}
+              </>
+            )}
           </NavLink>
         ))}
       </nav>

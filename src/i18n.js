@@ -3,8 +3,8 @@
 export const LANG = 'ru'
 
 const ru = {
-  'app.name': 'ФудСейв Актау',
-  'app.tagline': 'Спасай еду — экономь деньги',
+  'app.name': 'sarqyt',
+  'app.tagline': 'любимая еда в конце дня — по очень приятной цене',
   'demo.badge': 'Демо-режим: данные хранятся в этом браузере',
   'nav.feed': 'Витрина',
   'nav.orders': 'Заказы',
@@ -21,11 +21,37 @@ const ru = {
   'map.km': 'км',
   'bag.pickup': 'Забрать {start}–{end}',
   'bag.value': 'Продукты на ≈{sum} ₸',
+  'bag.save': '-{pct}%',
+
+  'theme.dark': 'Тёмная тема',
+  'theme.light': 'Светлая тема',
+
+  'filter.all': 'Все',
+  'filter.fav': 'Избранное',
+  'filter.coffee': 'Кофе',
+  'filter.bakery': 'Выпечка',
+  'filter.fastfood': 'Фастфуд',
+  'filter.cafe': 'Кафе',
+  'filter.restaurant': 'Рестораны',
+  'sort.time': 'По времени',
+  'sort.price': 'По цене',
+  'sort.distance': 'По расстоянию',
+  'home.filterEmpty': 'По этому фильтру сегодня ничего нет — попробуйте другой.',
+  'fav.add': 'В избранное',
+  'fav.remove': 'Убрать из избранного',
+
+  'route.min': '{n} мин',
+  'route.build': 'Маршрут',
+  'route.clear': 'Убрать маршрут',
+  'route.showTimes': 'Показать время в пути',
+  'detail.getThere': 'Как добраться',
 
   'detail.back': 'Назад',
   'detail.about': 'Что внутри',
   'detail.defaultDescription':
     'Сюрприз-бокс с едой из меню заведения. Точный состав зависит от того, что осталось к концу дня, — в этом и сюрприз!',
+  'detail.surpriseNote':
+    '🎁 Это сюрприз-бокс: точный состав зависит от остатков дня, но ценность продуктов всегда заметно выше цены.',
   'detail.address': 'Адрес',
   'detail.map': 'Открыть на карте',
   'detail.pickup': 'Окно самовывоза',
@@ -55,7 +81,7 @@ const ru = {
   'orders.changePhone': 'Другой номер',
 
   'login.title': 'Вход для заведений',
-  'login.subtitle': 'Кабинет партнёра ФудСейв',
+  'login.subtitle': 'Кабинет партнёра sarqyt',
   'login.email': 'Email',
   'login.password': 'Пароль',
   'login.submit': 'Войти',
