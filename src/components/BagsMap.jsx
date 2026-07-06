@@ -2,12 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { load as loadMapgl } from '@2gis/mapgl'
 import { t } from '../i18n'
 import { fmtMoney, fmtTime } from '../lib/util'
 import { BagPhoto } from './ui'
 
 // Aktau city centre — fallback when there are no pins and no geolocation.
 const AKTAU = [43.6511, 51.1608]
+
+// With a 2GIS key the map renders through their MapGL API (detailed Kazakhstan
+// buildings, same cartography as 2gis.kz); without one it falls back to
+// Leaflet + OpenStreetMap, mirroring the Supabase demo-mode convention.
+const MAPGL_KEY = import.meta.env.VITE_2GIS_KEY
 
 function haversineKm([lat1, lng1], [lat2, lng2]) {
   const rad = (d) => (d * Math.PI) / 180
@@ -30,12 +36,188 @@ function groupByRestaurant(bags) {
   return [...groups.values()]
 }
 
-export default function BagsMap({ bags, onCardToggle }) {
+function pinHtml(price) {
+  return `<div class="price-pin">${fmtMoney(price)} ₸</div>`
+}
+
+// The bottom preview card(s) for the selected venue — shared by both engines.
+function SelectedCards({ selected, userPos }) {
+  if (!selected) return null
+  return (
+    <div className="absolute inset-x-3 bottom-3 z-[1000] space-y-2">
+      {selected.bags.map((bag) => (
+        <Link
+          key={bag.id}
+          to={`/bag/${bag.id}`}
+          className="flex gap-3 overflow-hidden rounded-2xl bg-white p-2 shadow-xl ring-1 ring-slate-200 transition active:scale-[0.99]"
+        >
+          <BagPhoto bag={bag} className="h-20 w-20 shrink-0 rounded-xl" />
+          <div className="min-w-0 flex-1 py-0.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <h3 className="truncate text-sm font-semibold text-slate-900">
+                {selected.restaurant.name}
+              </h3>
+              <span className="shrink-0 text-base font-bold text-kz-600">
+                {fmtMoney(bag.price)} ₸
+              </span>
+            </div>
+            <p className="mt-0.5 truncate text-xs text-slate-500">
+              {selected.restaurant.address}
+              {userPos &&
+                ` · ${haversineKm(userPos, [selected.restaurant.lat, selected.restaurant.lng]).toFixed(1)} ${t('map.km')}`}
+            </p>
+            <div className="mt-1.5 flex items-center gap-2 text-xs">
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">
+                🕐 {fmtTime(bag.pickup_window_start)}–{fmtTime(bag.pickup_window_end)}
+              </span>
+              <span className="rounded-full bg-sun-400 px-2 py-0.5 font-semibold text-kz-950">
+                {t('home.left', { n: bag.quantity_available })}
+              </span>
+            </div>
+          </div>
+        </Link>
+      ))}
+    </div>
+  )
+}
+
+function useGeolocation() {
+  const [userPos, setUserPos] = useState(null)
+  useEffect(() => {
+    navigator.geolocation?.getCurrentPosition(
+      (pos) => setUserPos([pos.coords.latitude, pos.coords.longitude]),
+      () => {},
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+    )
+  }, [])
+  return userPos
+}
+
+// --- 2GIS MapGL engine ---
+
+function MapglBagsMap({ bags, onCardToggle }) {
+  const containerRef = useRef(null)
+  const markersRef = useRef(new Map()) // restaurant id -> { marker, el }
+  const [engine, setEngine] = useState(null) // { mapgl, map } once loaded
+  const [selectedId, setSelectedId] = useState(null)
+  const userPos = useGeolocation()
+
+  const groups = useMemo(() => groupByRestaurant(bags || []), [bags])
+
+  // Init map once (the API script loads asynchronously)
+  useEffect(() => {
+    let cancelled = false
+    let map
+    loadMapgl().then((mapgl) => {
+      if (cancelled) return
+      map = new mapgl.Map(containerRef.current, {
+        key: MAPGL_KEY,
+        center: [AKTAU[1], AKTAU[0]], // MapGL uses [lng, lat]
+        zoom: 13,
+        zoomControl: 'topRight',
+      })
+      map.on('click', () => setSelectedId(null))
+      setEngine({ mapgl, map })
+    })
+    return () => {
+      cancelled = true
+      map?.destroy()
+      markersRef.current.clear()
+      setEngine(null)
+    }
+  }, [])
+
+  const fitToPins = (mapgl, map, extra) => {
+    const lats = groups.map((g) => g.restaurant.lat)
+    const lngs = groups.map((g) => g.restaurant.lng)
+    if (extra) {
+      lats.push(extra[0])
+      lngs.push(extra[1])
+    }
+    if (lats.length === 0) return
+    map.fitBounds(
+      {
+        southWest: [Math.min(...lngs), Math.min(...lats)],
+        northEast: [Math.max(...lngs), Math.max(...lats)],
+      },
+      { padding: { top: 60, bottom: 60, left: 60, right: 60 } }
+    )
+  }
+
+  // Price pins
+  useEffect(() => {
+    if (!engine) return
+    const { mapgl, map } = engine
+    for (const { marker } of markersRef.current.values()) marker.destroy()
+    markersRef.current.clear()
+
+    for (const { restaurant, bags: rBags } of groups) {
+      const el = document.createElement('div')
+      el.className = 'price-pin-wrap'
+      el.innerHTML = pinHtml(rBags[0].price)
+      el.addEventListener('click', (e) => {
+        e.stopPropagation()
+        setSelectedId(restaurant.id)
+      })
+      const marker = new mapgl.HtmlMarker(map, {
+        coordinates: [restaurant.lng, restaurant.lat],
+        html: el,
+      })
+      markersRef.current.set(restaurant.id, { marker, el })
+    }
+
+    fitToPins(mapgl, map)
+  }, [engine, groups])
+
+  // "You are here" dot; include it in view only when the user is near Aktau.
+  useEffect(() => {
+    if (!engine || !userPos) return
+    const { mapgl, map } = engine
+    const el = document.createElement('div')
+    el.className = 'you-dot-wrap'
+    el.style.pointerEvents = 'none'
+    el.innerHTML = '<div class="you-dot"></div>'
+    const marker = new mapgl.HtmlMarker(map, {
+      coordinates: [userPos[1], userPos[0]],
+      html: el,
+    })
+    if (groups.length > 0 && haversineKm(userPos, AKTAU) < 30) fitToPins(mapgl, map, userPos)
+    return () => marker.destroy()
+  }, [engine, userPos, groups])
+
+  // Highlight the selected pin
+  useEffect(() => {
+    for (const [id, { el }] of markersRef.current) {
+      const pin = el.querySelector('.price-pin')
+      if (!pin) continue
+      pin.classList.toggle('is-selected', id === selectedId)
+      el.style.zIndex = id === selectedId ? 1000 : ''
+    }
+  }, [selectedId, groups])
+
+  const selected = groups.find((g) => g.restaurant.id === selectedId)
+
+  // Let the parent hide its floating controls while the preview card is open.
+  useEffect(() => {
+    onCardToggle?.(Boolean(selected))
+  }, [selected, onCardToggle])
+
+  return (
+    <div className="relative h-full w-full">
+      <div ref={containerRef} className="h-full w-full" />
+      <SelectedCards selected={selected} userPos={userPos} />
+    </div>
+  )
+}
+
+// --- Leaflet + OpenStreetMap engine (no-key fallback) ---
+
+function LeafletBagsMap({ bags, onCardToggle }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const markersRef = useRef(new Map()) // restaurant id -> L.marker
   const [selectedId, setSelectedId] = useState(null)
-  const [userPos, setUserPos] = useState(null)
+  const userPos = useGeolocation()
 
   const groups = useMemo(() => groupByRestaurant(bags || []), [bags])
 
@@ -53,12 +235,6 @@ export default function BagsMap({ bags, onCardToggle }) {
     // The container is mounted inside a fixed-position layout — make sure
     // Leaflet measures it after first paint.
     requestAnimationFrame(() => map.invalidateSize())
-
-    navigator.geolocation?.getCurrentPosition(
-      (pos) => setUserPos([pos.coords.latitude, pos.coords.longitude]),
-      () => {},
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
-    )
 
     return () => {
       map.remove()
@@ -78,7 +254,7 @@ export default function BagsMap({ bags, onCardToggle }) {
       const icon = L.divIcon({
         className: 'price-pin-wrap',
         iconSize: [0, 0],
-        html: `<div class="price-pin">${fmtMoney(rBags[0].price)} ₸</div>`,
+        html: pinHtml(rBags[0].price),
       })
       const marker = L.marker([restaurant.lat, restaurant.lng], { icon, riseOnHover: true })
         .addTo(map)
@@ -127,42 +303,11 @@ export default function BagsMap({ bags, onCardToggle }) {
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" />
-      {selected && (
-        <div className="absolute inset-x-3 bottom-3 z-[1000] space-y-2">
-          {selected.bags.map((bag) => (
-            <Link
-              key={bag.id}
-              to={`/bag/${bag.id}`}
-              className="flex gap-3 overflow-hidden rounded-2xl bg-white p-2 shadow-xl ring-1 ring-slate-200 transition active:scale-[0.99]"
-            >
-              <BagPhoto bag={bag} className="h-20 w-20 shrink-0 rounded-xl" />
-              <div className="min-w-0 flex-1 py-0.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="truncate text-sm font-semibold text-slate-900">
-                    {selected.restaurant.name}
-                  </h3>
-                  <span className="shrink-0 text-base font-bold text-kz-600">
-                    {fmtMoney(bag.price)} ₸
-                  </span>
-                </div>
-                <p className="mt-0.5 truncate text-xs text-slate-500">
-                  {selected.restaurant.address}
-                  {userPos &&
-                    ` · ${haversineKm(userPos, [selected.restaurant.lat, selected.restaurant.lng]).toFixed(1)} ${t('map.km')}`}
-                </p>
-                <div className="mt-1.5 flex items-center gap-2 text-xs">
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">
-                    🕐 {fmtTime(bag.pickup_window_start)}–{fmtTime(bag.pickup_window_end)}
-                  </span>
-                  <span className="rounded-full bg-sun-400 px-2 py-0.5 font-semibold text-kz-950">
-                    {t('home.left', { n: bag.quantity_available })}
-                  </span>
-                </div>
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
+      <SelectedCards selected={selected} userPos={userPos} />
     </div>
   )
+}
+
+export default function BagsMap(props) {
+  return MAPGL_KEY ? <MapglBagsMap {...props} /> : <LeafletBagsMap {...props} />
 }
