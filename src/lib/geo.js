@@ -10,6 +10,22 @@ export function haversineKm([lat1, lng1], [lat2, lng2]) {
 
 const GEO_OPTS = { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
 
+// One-shot position as a promise: resolves [lat, lng] or rejects. Used where
+// we want to await the location (e.g. drawing a route on demand).
+export function getPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error('unavailable'))
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve([p.coords.latitude, p.coords.longitude]),
+      reject,
+      GEO_OPTS
+    )
+  })
+}
+
 // Asks for the position as soon as the component mounts (used by the map).
 export function useGeolocation() {
   const [pos, setPos] = useState(null)

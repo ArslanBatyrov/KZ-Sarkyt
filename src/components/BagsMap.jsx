@@ -5,7 +5,7 @@ import 'leaflet/dist/leaflet.css'
 import { load as loadMapgl } from '@2gis/mapgl'
 import { t } from '../i18n'
 import { fmtMoney, fmtTime } from '../lib/util'
-import { haversineKm, travelTimes, useGeolocation } from '../lib/geo'
+import { getPosition, haversineKm, travelTimes } from '../lib/geo'
 import { directionsUrl, fetchWalkingRoute } from '../lib/routing'
 import { BagPhoto, FavButton } from './ui'
 
@@ -43,13 +43,12 @@ function pinHtml(price) {
 function SelectedCards({ selected, userPos, onRoute, routeId, routeBusy }) {
   if (!selected) return null
   const r = selected.restaurant
+  const hasCoords = typeof r.lat === 'number'
   const walkMin =
-    userPos && typeof r.lat === 'number'
-      ? travelTimes(haversineKm(userPos, [r.lat, r.lng])).walk
-      : null
+    userPos && hasCoords ? travelTimes(haversineKm(userPos, [r.lat, r.lng])).walk : null
   return (
     <div className="absolute inset-x-3 bottom-3 z-[1000] space-y-2">
-      {userPos && (
+      {hasCoords && (
         <div className="flex justify-end">
           <button
             type="button"
@@ -105,8 +104,9 @@ function SelectedCards({ selected, userPos, onRoute, routeId, routeBusy }) {
 }
 
 // Route state shared by both engines: keeps at most one line on the map.
+// ensurePos() returns the user's position, requesting geolocation if needed;
 // drawLine(coords) must return an object with a remove() method.
-function useRoute(userPos, drawLine) {
+function useRoute(ensurePos, drawLine) {
   const [routeId, setRouteId] = useState(null)
   const [busy, setBusy] = useState(false)
   const lineRef = useRef(null)
@@ -123,13 +123,17 @@ function useRoute(userPos, drawLine) {
       return
     }
     clear()
-    if (!userPos) return
     setBusy(true)
-    const coords = await fetchWalkingRoute(userPos, [restaurant.lat, restaurant.lng])
+    const pos = await ensurePos()
+    if (!pos) {
+      setBusy(false)
+      return
+    }
+    const coords = await fetchWalkingRoute(pos, [restaurant.lat, restaurant.lng])
     setBusy(false)
     if (!coords) {
       // No Routing API (or it failed) — hand off to 2GIS itself.
-      window.open(directionsUrl(userPos, [restaurant.lat, restaurant.lng]), '_blank', 'noopener')
+      window.open(directionsUrl(pos, [restaurant.lat, restaurant.lng]), '_blank', 'noopener')
       return
     }
     lineRef.current = drawLine(coords)
@@ -142,6 +146,34 @@ function useRoute(userPos, drawLine) {
   return { routeId, busy, toggle, clear }
 }
 
+// Shared geolocation for a map engine: auto-requests once on mount (for the
+// "you are here" dot and distances) and exposes ensurePos() so the route
+// button can (re)request it on tap when we don't have it yet.
+function useMapPosition() {
+  const [pos, setPos] = useState(null)
+  const posRef = useRef(null)
+  useEffect(() => {
+    getPosition()
+      .then((p) => {
+        posRef.current = p
+        setPos(p)
+      })
+      .catch(() => {})
+  }, [])
+  const ensurePos = async () => {
+    if (posRef.current) return posRef.current
+    try {
+      const p = await getPosition()
+      posRef.current = p
+      setPos(p)
+      return p
+    } catch {
+      return null
+    }
+  }
+  return { pos, ensurePos }
+}
+
 // --- 2GIS MapGL engine ---
 
 function MapglBagsMap({ bags, onCardToggle }) {
@@ -149,11 +181,11 @@ function MapglBagsMap({ bags, onCardToggle }) {
   const markersRef = useRef(new Map()) // restaurant id -> { marker, el }
   const [engine, setEngine] = useState(null) // { mapgl, map } once loaded
   const [selectedId, setSelectedId] = useState(null)
-  const userPos = useGeolocation()
+  const { pos: userPos, ensurePos } = useMapPosition()
 
   const groups = useMemo(() => groupByRestaurant(bags || []), [bags])
 
-  const route = useRoute(userPos, (coords) => {
+  const route = useRoute(ensurePos, (coords) => {
     const { mapgl, map } = engine
     const line = new mapgl.Polyline(map, {
       coordinates: coords.map(([lat, lng]) => [lng, lat]),
@@ -282,11 +314,11 @@ function LeafletBagsMap({ bags, onCardToggle }) {
   const mapRef = useRef(null)
   const markersRef = useRef(new Map()) // restaurant id -> L.marker
   const [selectedId, setSelectedId] = useState(null)
-  const userPos = useGeolocation()
+  const { pos: userPos, ensurePos } = useMapPosition()
 
   const groups = useMemo(() => groupByRestaurant(bags || []), [bags])
 
-  const route = useRoute(userPos, (coords) => {
+  const route = useRoute(ensurePos, (coords) => {
     const line = L.polyline(coords, {
       color: ROUTE_STYLE.color,
       weight: ROUTE_STYLE.width,
