@@ -1,22 +1,28 @@
-// Walking route via the 2GIS Routing API (demo key limits: 50/day), used to
-// draw a polyline on the in-app map. Without a key — or if the request fails —
-// callers fall back to directionsUrl(), an external 2GIS directions link.
+// Routes via the 2GIS Routing API (demo key limits: 50/day), used to draw a
+// polyline on the in-app map. Without a key — or if the request fails, or for
+// modes the endpoint can't route (bus) — callers fall back to directionsUrl(),
+// an external 2GIS directions link that opens full transit options.
 const KEY = import.meta.env.VITE_2GIS_KEY
+
+// Our UI mode → 2GIS `transport` value. Public transport isn't in this
+// endpoint, so 'bus' has no mapping and is handled via the external link.
+const TRANSPORT = { walk: 'walking', bike: 'bicycle', car: 'driving' }
 
 export function directionsUrl(from, to) {
   // 2GIS URLs want lng,lat order.
   return `https://2gis.kz/aktau/directions/points/${from[1]}%2C${from[0]}%3B${to[1]}%2C${to[0]}`
 }
 
-// Returns [[lat, lng], ...] for the route line, or null.
-export async function fetchWalkingRoute(from, to) {
-  if (!KEY) return null
+// Returns [[lat, lng], ...] for the route line, or null if unavailable.
+export async function fetchRoute(from, to, mode) {
+  const transport = TRANSPORT[mode]
+  if (!KEY || !transport) return null
   try {
     const res = await fetch(`https://routing.api.2gis.com/routing/7.0.0/global?key=${KEY}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        transport: 'walking',
+        transport,
         points: [
           { type: 'stop', lat: from[0], lon: from[1] },
           { type: 'stop', lat: to[0], lon: to[1] },

@@ -6,7 +6,7 @@ import { load as loadMapgl } from '@2gis/mapgl'
 import { t } from '../i18n'
 import { fmtMoney, fmtTime } from '../lib/util'
 import { getPosition, haversineKm, travelTimes } from '../lib/geo'
-import { directionsUrl, fetchWalkingRoute } from '../lib/routing'
+import { directionsUrl, fetchRoute } from '../lib/routing'
 import { BagPhoto, FavButton } from './ui'
 
 // Aktau city centre — fallback when there are no pins and no geolocation.
@@ -18,7 +18,16 @@ const AKTAU = [43.6511, 51.1608]
 // Note: MapGL has no free dark style, so the 2GIS map stays light in dark mode.
 const MAPGL_KEY = import.meta.env.VITE_2GIS_KEY
 
-const ROUTE_STYLE = { color: '#00afca', width: 5 }
+// Travel modes shown on the preview card, each with its own route-line colour.
+// 'bus' has no line (transit routing isn't in the free endpoint) — it opens the
+// external 2GIS directions, which list full public-transport options.
+const MODES = [
+  { id: 'walk', emoji: '🚶', color: '#00afca' },
+  { id: 'bike', emoji: '🚲', color: '#16a34a' },
+  { id: 'car', emoji: '🚗', color: '#6366f1' },
+  { id: 'bus', emoji: '🚌', color: '#f59e0b' },
+]
+const ROUTE_WIDTH = 5
 
 // One pin per restaurant; the pin shows the cheapest bag's price.
 function groupByRestaurant(bags) {
@@ -38,26 +47,38 @@ function pinHtml(price) {
 }
 
 // The bottom preview card(s) for the selected venue — shared by both engines.
-// onRoute(restaurant) draws/clears the walking route; routeId marks the venue
-// whose route is currently shown.
-function SelectedCards({ selected, userPos, onRoute, routeId, routeBusy }) {
+// onRoute(restaurant, mode) draws/clears that mode's route; `route` marks which
+// venue+mode is currently shown, `routeBusy` the mode being fetched.
+function SelectedCards({ selected, userPos, onRoute, route, routeBusy }) {
   if (!selected) return null
   const r = selected.restaurant
   const hasCoords = typeof r.lat === 'number'
-  const walkMin =
-    userPos && hasCoords ? travelTimes(haversineKm(userPos, [r.lat, r.lng])).walk : null
+  const times = userPos && hasCoords ? travelTimes(haversineKm(userPos, [r.lat, r.lng])) : null
   return (
     <div className="absolute inset-x-3 bottom-3 z-[1000] space-y-2">
       {hasCoords && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            disabled={routeBusy}
-            onClick={() => onRoute(r)}
-            className="anim-fade-up rounded-full bg-kz-950 px-4 py-2 text-xs font-semibold text-white shadow-float transition active:scale-95 disabled:opacity-60 dark:bg-kz-400 dark:text-kz-950"
-          >
-            {routeBusy ? '…' : routeId === r.id ? `✕ ${t('route.clear')}` : `🚶 ${t('route.build')}`}
-          </button>
+        <div className="flex flex-wrap justify-end gap-1.5">
+          {MODES.map(({ id, emoji }) => {
+            const active = route.id === r.id && route.mode === id
+            const loading = routeBusy === id
+            return (
+              <button
+                key={id}
+                type="button"
+                disabled={Boolean(routeBusy)}
+                onClick={() => onRoute(r, id)}
+                className={`anim-fade-up rounded-full px-3 py-1.5 text-xs font-semibold shadow-float transition active:scale-95 disabled:opacity-60 ${
+                  active
+                    ? 'bg-kz-950 text-white ring-2 ring-white dark:bg-kz-400 dark:text-kz-950'
+                    : 'bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                }`}
+              >
+                {emoji}
+                {loading ? ' …' : times ? ` ${t('route.min', { n: times[id] })}` : ''}
+                {active ? ' ✕' : ''}
+              </button>
+            )
+          })}
         </div>
       )}
       {selected.bags.map((bag) => (
@@ -86,7 +107,7 @@ function SelectedCards({ selected, userPos, onRoute, routeId, routeBusy }) {
               {r.address}
               {userPos &&
                 ` · ${haversineKm(userPos, [r.lat, r.lng]).toFixed(1)} ${t('map.km')}`}
-              {walkMin != null && ` · 🚶 ${t('route.min', { n: walkMin })}`}
+              {times && ` · 🚶 ${t('route.min', { n: times.walk })}`}
             </p>
             <div className="mt-1.5 flex items-center gap-2 text-xs">
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -105,45 +126,48 @@ function SelectedCards({ selected, userPos, onRoute, routeId, routeBusy }) {
 
 // Route state shared by both engines: keeps at most one line on the map.
 // ensurePos() returns the user's position, requesting geolocation if needed;
-// drawLine(coords) must return an object with a remove() method.
+// drawLine(coords, color) must return an object with a remove() method.
 function useRoute(ensurePos, drawLine) {
-  const [routeId, setRouteId] = useState(null)
-  const [busy, setBusy] = useState(false)
+  const [route, setRoute] = useState({ id: null, mode: null }) // what's drawn
+  const [busy, setBusy] = useState(null) // mode id currently being fetched
   const lineRef = useRef(null)
 
   const clear = () => {
     lineRef.current?.remove()
     lineRef.current = null
-    setRouteId(null)
+    setRoute({ id: null, mode: null })
   }
 
-  const toggle = async (restaurant) => {
-    if (routeId === restaurant.id) {
+  const toggle = async (restaurant, mode) => {
+    // Tapping the active mode again clears it.
+    if (route.id === restaurant.id && route.mode === mode) {
       clear()
       return
     }
     clear()
-    setBusy(true)
+    setBusy(mode)
     const pos = await ensurePos()
     if (!pos) {
-      setBusy(false)
+      setBusy(null)
       return
     }
-    const coords = await fetchWalkingRoute(pos, [restaurant.lat, restaurant.lng])
-    setBusy(false)
+    const dest = [restaurant.lat, restaurant.lng]
+    const coords = mode === 'bus' ? null : await fetchRoute(pos, dest, mode)
+    setBusy(null)
     if (!coords) {
-      // No Routing API (or it failed) — hand off to 2GIS itself.
-      window.open(directionsUrl(pos, [restaurant.lat, restaurant.lng]), '_blank', 'noopener')
+      // Bus (no transit line here) or a failed request — hand off to 2GIS,
+      // which shows the full route with times for that mode.
+      window.open(directionsUrl(pos, dest), '_blank', 'noopener')
       return
     }
-    lineRef.current = drawLine(coords)
-    setRouteId(restaurant.id)
+    lineRef.current = drawLine(coords, MODES.find((m) => m.id === mode)?.color)
+    setRoute({ id: restaurant.id, mode })
   }
 
   // Drop the line when the component unmounts.
   useEffect(() => () => lineRef.current?.remove(), [])
 
-  return { routeId, busy, toggle, clear }
+  return { route, busy, toggle, clear }
 }
 
 // Shared geolocation for a map engine: auto-requests once on mount (for the
@@ -185,12 +209,12 @@ function MapglBagsMap({ bags, onCardToggle }) {
 
   const groups = useMemo(() => groupByRestaurant(bags || []), [bags])
 
-  const route = useRoute(ensurePos, (coords) => {
+  const route = useRoute(ensurePos, (coords, color) => {
     const { mapgl, map } = engine
     const line = new mapgl.Polyline(map, {
       coordinates: coords.map(([lat, lng]) => [lng, lat]),
-      width: ROUTE_STYLE.width,
-      color: ROUTE_STYLE.color,
+      width: ROUTE_WIDTH,
+      color,
     })
     return { remove: () => line.destroy() }
   })
@@ -300,7 +324,7 @@ function MapglBagsMap({ bags, onCardToggle }) {
         selected={selected}
         userPos={userPos}
         onRoute={route.toggle}
-        routeId={route.routeId}
+        route={route.route}
         routeBusy={route.busy}
       />
     </div>
@@ -318,11 +342,8 @@ function LeafletBagsMap({ bags, onCardToggle }) {
 
   const groups = useMemo(() => groupByRestaurant(bags || []), [bags])
 
-  const route = useRoute(ensurePos, (coords) => {
-    const line = L.polyline(coords, {
-      color: ROUTE_STYLE.color,
-      weight: ROUTE_STYLE.width,
-    }).addTo(mapRef.current)
+  const route = useRoute(ensurePos, (coords, color) => {
+    const line = L.polyline(coords, { color, weight: ROUTE_WIDTH }).addTo(mapRef.current)
     return { remove: () => line.remove() }
   })
 
@@ -412,7 +433,7 @@ function LeafletBagsMap({ bags, onCardToggle }) {
         selected={selected}
         userPos={userPos}
         onRoute={route.toggle}
-        routeId={route.routeId}
+        route={route.route}
         routeBusy={route.busy}
       />
     </div>
