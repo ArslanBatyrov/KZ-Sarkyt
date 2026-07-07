@@ -1,20 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#0cbcd6"/>
-      <stop offset="1" stop-color="#0090af"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
-  <circle cx="256" cy="256" r="88" fill="#fec50c"/>
-  <g stroke="#fec50c" stroke-width="40" stroke-linecap="round">
-    <line x1="256" y1="62" x2="256" y2="114"/>
-    <line x1="256" y1="398" x2="256" y2="450"/>
-    <line x1="62" y1="256" x2="114" y2="256"/>
-    <line x1="398" y1="256" x2="450" y2="256"/>
-    <line x1="118.8" y1="118.8" x2="155.6" y2="155.6"/>
-    <line x1="356.4" y1="356.4" x2="393.2" y2="393.2"/>
-    <line x1="356.4" y1="155.6" x2="393.2" y2="118.8"/>
-    <line x1="118.8" y1="393.2" x2="155.6" y2="356.4"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- sarqyt: подарок-гостинец с праздника (красный + золото) -->
+  <rect width="64" height="64" rx="14" fill="#fff7ed"/>
+  <!-- box body -->
+  <rect x="13" y="29" width="38" height="24" rx="4.5" fill="#e8443a"/>
+  <!-- lid -->
+  <rect x="10" y="21" width="44" height="11" rx="3.5" fill="#f2594f"/>
+  <!-- ribbon -->
+  <rect x="28.4" y="21" width="7.2" height="32" fill="#fec50c"/>
+  <!-- bow -->
+  <path d="M31 20.5c-4.5-8-14.5-8.5-13-2.2.9 3.9 7.4 4.3 13 2.2z" fill="#fec50c"/>
+  <path d="M33 20.5c4.5-8 14.5-8.5 13-2.2-.9 3.9-7.4 4.3-13 2.2z" fill="#fec50c"/>
+  <circle cx="32" cy="20" r="3" fill="#e0a800"/>
+  <!-- искра-акцент в цвет kz -->
+  <path d="M53 9l1.1 2.9L57 13l-2.9 1.1L53 17l-1.1-2.9L49 13l2.9-1.1z" fill="#2bc5e2"/>
 </svg>

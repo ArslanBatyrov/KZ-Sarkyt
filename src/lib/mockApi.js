@@ -4,7 +4,7 @@
 // Active whenever VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY are not set.
 import { uid, makeCode, todayStr } from './util'
 
-const DB_KEY = 'afs_db_v5' // v5: pinned Top-Stop to exact spot on Приморский бульвар (bldg 9/1)
+const DB_KEY = 'afs_db_v6' // v6: Топ-Стоп matched to its 2GIS listing (магазин кулинарии, 7А мкр, 9/1)
 const SESSION_KEY = 'afs_partner_session'
 
 const SEED_RESTAURANTS = [
@@ -12,7 +12,7 @@ const SEED_RESTAURANTS = [
   { id: 'r-coffee-river', name: 'COFFEE RIVER', address: '16-й микрорайон, 14/1, Актау', lat: 43.66916, lng: 51.15639, kind: 'coffee' },
   { id: 'r-travelers-coffee', name: 'Traveler’s Coffee', address: 'Актау', lat: 43.65814, lng: 51.14444, kind: 'coffee' },
   { id: 'r-blur-specialty-coffee', name: 'Blur Specialty Coffee', address: 'проспект президента Республики Казахстан, Актау', lat: 43.64235, lng: 51.1617, kind: 'coffee' },
-  { id: 'r-top-stop', name: 'Top-Stop', address: 'Приморский бульвар, 9/1, Актау', lat: 43.64331, lng: 51.15246, kind: 'restaurant' },
+  { id: 'r-top-stop', name: 'Топ-Стоп', address: 'микрорайон 7А, 9/1, Актау', lat: 43.643122, lng: 51.152279, kind: 'cafe' },
   { id: 'r-coffee-like', name: 'Coffee Like', address: 'Актау', lat: 43.67379, lng: 51.17763, kind: 'coffee' },
   { id: 'r-global-coffee', name: 'Global Coffee', address: 'проспект президента Республики Казахстан, Актау', lat: 43.64033, lng: 51.16481, kind: 'coffee' },
   { id: 'r-zebra-coffee', name: 'Zebra Coffee', address: 'Приморский бульвар, Актау', lat: 43.6398, lng: 51.15483, kind: 'coffee' },
@@ -143,6 +143,9 @@ function save(db) {
   localStorage.setItem(DB_KEY, JSON.stringify(db))
 }
 
+// Venues that must be on the map every day, regardless of the day-off lottery.
+const ALWAYS_LISTED = new Set(['r-top-stop'])
+
 // Keep the demo alive on any day: most venues get a bag "today" with an open
 // pickup window. About a quarter take the day off (varies by date) so the map
 // changes day to day; venues with demo partner logins always list.
@@ -150,6 +153,7 @@ function ensureTodayBags(db) {
   const today = todayStr()
   const now = new Date()
   const partnerIds = new Set(db.accounts.map((a) => a.restaurant_id))
+  for (const id of ALWAYS_LISTED) partnerIds.add(id)
   for (const r of db.restaurants) {
     if (db.bags.some((b) => b.restaurant_id === r.id && b.date === today)) continue
     const h = hash(r.id + today)

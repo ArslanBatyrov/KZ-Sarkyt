@@ -4,11 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#00afca" />
-    <meta name="description" content="Сюрприз-боксы с едой со скидкой от кафе и ресторанов Актау" />
+    <meta name="description" content="sarqyt — любимая еда в конце дня по очень приятной цене. Сюрприз-боксы от кафе и ресторанов Актау" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon.svg" />
-    <title>ФудСейв Актау</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&display=swap" rel="stylesheet" />
+    <title>sarqyt</title>
+    <script>
+      // Apply the saved theme before first paint so dark mode doesn't flash white.
+      try {
+        var t = localStorage.getItem('afs_theme')
+        if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches))
+          document.documentElement.classList.add('dark')
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

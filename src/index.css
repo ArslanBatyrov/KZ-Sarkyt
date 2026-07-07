@@ -1,7 +1,13 @@
 @import "tailwindcss";
 
+/* Dark mode is driven by the .dark class on <html> (set before first paint
+   in index.html and toggled by ThemeToggle), not by the OS preference. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Kazakh flag palette: sky blue (Pantone 3115C) + golden sun (Pantone 109C). */
 @theme {
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
   --color-kz-50: #ecfbfe;
   --color-kz-100: #d0f5fb;
   --color-kz-200: #a7ebf7;
@@ -21,13 +27,48 @@
   --color-sun-500: #e0a800;
   --color-sun-600: #b98700;
   --color-sun-800: #7c5a00;
+
+  /* The only two elevation levels in the app: resting cards and floating UI. */
+  --shadow-card: 0 1px 2px rgb(2 32 41 / 0.05), 0 4px 14px rgb(2 32 41 / 0.06);
+  --shadow-float: 0 8px 30px rgb(2 32 41 / 0.2);
 }
 
 html {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Airbnb-style price pins on the map (Leaflet divIcon) */
+/* Mount animation: cards float up one after another (set --stagger per item). */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.anim-fade-up {
+  animation: fade-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--stagger, 0) * 55ms);
+}
+
+/* Skeleton shimmer for loading states (radius comes from utility classes). */
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.skeleton {
+  border-radius: 0.75rem;
+  background: linear-gradient(90deg, #eef2f6 25%, #e2e8f0 50%, #eef2f6 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+.dark .skeleton {
+  background: linear-gradient(90deg, #1e293b 25%, #283548 50%, #1e293b 75%);
+  background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-fade-up { animation-duration: 0.01ms; animation-delay: 0ms; }
+  .skeleton, .you-dot { animation: none; }
+}
+
+/* Airbnb-style price pins on the map (HTML markers in both engines) */
 .price-pin-wrap {
   background: none;
   border: none;
@@ -58,6 +99,31 @@ html {
 .price-pin.is-soldout {
   background: rgb(241 245 249);
   color: rgb(148 163 184);
+}
+.dark .price-pin {
+  background: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.5);
+}
+.dark .price-pin.is-selected {
+  background: #2bc5e2;
+  border-color: #2bc5e2;
+  color: #05303f;
+}
+.dark .price-pin.is-soldout {
+  background: #1e293b;
+  color: #64748b;
+}
+
+/* Dark map: invert only the OSM tile layer — the HTML pins and preview cards
+   above it must keep their own colors. (2GIS MapGL stays light in dark mode:
+   it renders to canvas and has no free dark style id.) */
+.dark .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.9) saturate(0.7);
+}
+.dark .leaflet-container {
+  background: #0f172a;
 }
 
 /* Pulsing "you are here" dot */
